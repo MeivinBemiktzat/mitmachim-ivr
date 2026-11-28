@@ -442,6 +442,73 @@ async function fetchTopic(tid, slug, page = 1) {
   }, 1);
 }
 
+
+/* ============================================================
+ * 2ג. שכבת נתונים - משתמשים (NodeBB Users API)
+ * ============================================================ */
+
+/** חיפוש משתמשים לפי מונח חיפוש (טקסט). משתמש ב-/api/users עם query. */
+async function fetchUserSearch(query) {
+  return withRetry(() => authenticatedGet('/api/users', {
+    query,
+    section: 'sort-posts',
+    sortBy: 'postcount'
+  }), 1);
+}
+
+/** שליפת רשימת משתמשים לפי קטגוריה: 'sort-reputation', 'online', 'sort-posts', 'sort-joindate'. */
+async function fetchUserList(section, page = 1) {
+  return withRetry(() => authenticatedGet('/api/users', { section, page }), 1);
+}
+
+/** שליפת פרופיל משתמש לפי userslug (למשל 'admin' או 'user123'). */
+async function fetchUserProfile(userslug) {
+  return withRetry(async () => {
+    const { data } = await http.get(`/api/user/${encodeURIComponent(userslug)}`);
+    return data;
+  }, 1);
+}
+
+/** שליפת הפוסטים של משתמש לפי userslug. */
+async function fetchUserPosts(userslug, page = 1) {
+  return withRetry(async () => {
+    const { data } = await http.get(`/api/user/${encodeURIComponent(userslug)}/posts`, { params: { page } });
+    return data;
+  }, 1);
+}
+
+/** שליפת הנושאים שפתח משתמש לפי userslug. */
+async function fetchUserTopics(userslug, page = 1) {
+  return withRetry(async () => {
+    const { data } = await http.get(`/api/user/${encodeURIComponent(userslug)}/topics`, { params: { page } });
+    return data;
+  }, 1);
+}
+
+/** שליפת הקבוצות של משתמש לפי userslug. */
+async function fetchUserGroups(userslug) {
+  return withRetry(async () => {
+    const { data } = await http.get(`/api/user/${encodeURIComponent(userslug)}/groups`);
+    return data;
+  }, 1);
+}
+
+/** שליפת העוקבים של משתמש לפי userslug. */
+async function fetchUserFollowers(userslug) {
+  return withRetry(async () => {
+    const { data } = await http.get(`/api/user/${encodeURIComponent(userslug)}/followers`);
+    return data;
+  }, 1);
+}
+
+/** שליפת המשתמשים שאחריהם המשתמש עוקב, לפי userslug. */
+async function fetchUserFollowing(userslug) {
+  return withRetry(async () => {
+    const { data } = await http.get(`/api/user/${encodeURIComponent(userslug)}/following`);
+    return data;
+  }, 1);
+}
+
 /* ============================================================
  * 2ב. תמלול קול - הורדת הקלטה ממערכת ימות ושליחתה לתמלול (Python)
  * ============================================================
@@ -664,6 +731,85 @@ function buildPostMessages(post, index, total) {
     { type: 'date', data: dateStr },
     { type: 'text', data: content || 'הודעה ללא תוכן טקסטואלי', removeInvalidChars: true }
   ];
+}
+
+
+/* ============================================================
+ * 3ב. בניית הודעות פרופיל משתמש
+ * ============================================================ */
+
+/** בונה מערך messages להקראת פרטי פרופיל משתמש. מקריא רק שדות שקיימים בפועל. */
+function buildUserProfileMessages(user) {
+  const messages = [];
+  const displayName = user.displayname || user.username || 'אנונימי';
+  messages.push({ type: 'text', data: `פרופיל המשתמש: ${sanitizeForSpeech(displayName)}`, removeInvalidChars: true });
+
+  if (user.username) {
+    messages.push({ type: 'text', data: `שם משתמש: ${sanitizeForSpeech(user.username)}`, removeInvalidChars: true });
+  }
+  if (user.reputation != null) {
+    messages.push({ type: 'text', data: `מוניטין: ${user.reputation}`, removeInvalidChars: true });
+  }
+  if (user.profileviews != null) {
+    messages.push({ type: 'text', data: `צפיות בפרופיל: ${user.profileviews}`, removeInvalidChars: true });
+  }
+  if (user.lastonline) {
+    const lastOnline = new Date(user.lastonline);
+    const lastOnlineStr = `${String(lastOnline.getDate()).padStart(2, '0')}/${String(lastOnline.getMonth() + 1).padStart(2, '0')}/${lastOnline.getFullYear()}`;
+    messages.push({ type: 'text', data: `התחברות אחרונה:`, removeInvalidChars: true });
+    messages.push({ type: 'date', data: lastOnlineStr });
+  }
+  if (user.joindate) {
+    const joinDate = new Date(user.joindate);
+    const joinDateStr = `${String(joinDate.getDate()).padStart(2, '0')}/${String(joinDate.getMonth() + 1).padStart(2, '0')}/${joinDate.getFullYear()}`;
+    messages.push({ type: 'text', data: `תאריך הצטרפות:`, removeInvalidChars: true });
+    messages.push({ type: 'date', data: joinDateStr });
+  }
+  if (user.email) {
+    messages.push({ type: 'text', data: `כתובת מייל: ${sanitizeForSpeech(user.email)}`, removeInvalidChars: true });
+  }
+  if (user.location) {
+    messages.push({ type: 'text', data: `מיקום: ${sanitizeForSpeech(user.location)}`, removeInvalidChars: true });
+  }
+  if (user.age && user.age > 0) {
+    messages.push({ type: 'text', data: `גיל: ${user.age}`, removeInvalidChars: true });
+  }
+  if (user.aboutme) {
+    messages.push({ type: 'text', data: `אודות: ${sanitizeForSpeech(user.aboutme)}`, removeInvalidChars: true });
+  }
+  if (user.signature) {
+    messages.push({ type: 'text', data: `חתימה: ${sanitizeForSpeech(user.signature)}`, removeInvalidChars: true });
+  }
+  if (user.postcount != null) {
+    messages.push({ type: 'text', data: `מספר הודעות: ${user.postcount}`, removeInvalidChars: true });
+  }
+  if (user.topiccount != null) {
+    messages.push({ type: 'text', data: `מספר נושאים: ${user.topiccount}`, removeInvalidChars: true });
+  }
+  if (user.followerCount != null) {
+    messages.push({ type: 'text', data: `עוקבים: ${user.followerCount}`, removeInvalidChars: true });
+  }
+  if (user.followingCount != null) {
+    messages.push({ type: 'text', data: `עוקב אחרי: ${user.followingCount}`, removeInvalidChars: true });
+  }
+
+  return messages;
+}
+
+/** בונה שורת הקראה לפריט ברשימת משתמשים. */
+function buildUserListItemMessages(user, index, total) {
+  const displayName = user.displayname || user.username || 'אנונימי';
+  const messages = [
+    { type: 'text', data: `משתמש ${index + 1} מתוך ${total}`, removeInvalidChars: true },
+    { type: 'text', data: sanitizeForSpeech(displayName), removeInvalidChars: true }
+  ];
+  if (user.reputation != null) {
+    messages.push({ type: 'text', data: `מוניטין: ${user.reputation}`, removeInvalidChars: true });
+  }
+  if (user.postcount != null) {
+    messages.push({ type: 'text', data: `הודעות: ${user.postcount}`, removeInvalidChars: true });
+  }
+  return messages;
 }
 
 /** בונה מערך messages להקראת התראה אישית בודדת מ-/api/notifications.
@@ -1743,8 +1889,14 @@ async function aiSummaryFlow(call, tid, slugParam, firstPageData) {
 }
 
 /* ---------- אשכול: האזנה לכל ההודעות, מעבר בין הודעה להודעה, דילוג ---------- */
+/* תיקון (סדר הודעות): בכל כניסה לנושא, ההודעות מושמעות מהחדש לישן (reverse).
+ * הפוסט הראשי (index=0 בעמוד 1) מדולג כאשר startFromNewest=true (ברירת מחדל),
+ * כדי שלא יושמע שוב ושוב לפני ההודעות החדשות.
+ * תיקון (ניווט): מקש 9 בסוף פוסט ממשיך לפוסט הבא ברשימה (ולא חוזר לתפריט הראשי). */
 
-async function topicFlow(call, tid, slugParam, page, startIdx) {
+async function topicFlow(call, tid, slugParam, page, startIdx, reverseOrder) {
+  // ברירת מחדל: סדר הפוך (חדש לישן)
+  const shouldReverse = reverseOrder !== false;
   let idx = startIdx || 0;
 
   let data;
@@ -1757,7 +1909,7 @@ async function topicFlow(call, tid, slugParam, page, startIdx) {
     ], { prependToNextAction: true });
   }
 
-  const posts = data.posts || [];
+  let posts = data.posts || [];
   if (posts.length === 0) {
     return call.id_list_message([
       { type: 'text', data: 'לא נמצאו הודעות באשכול זה', removeInvalidChars: true }
@@ -1766,22 +1918,44 @@ async function topicFlow(call, tid, slugParam, page, startIdx) {
 
   const pageCount = data.pagination?.pageCount || 1;
 
+  if (shouldReverse) {
+    // סדר מהחדש לישן: מתחילים מהעמוד האחרון ומציגים הפוך
+    if (page === 1 && startIdx === 0 && pageCount > 1) {
+      // כניסה ראשונה - קפיצה לעמוד האחרון
+      return topicFlow(call, tid, slugParam, pageCount, 0, true);
+    }
+    // הפיכת סדר ההודעות בעמוד הנוכחי
+    posts = [...posts].reverse();
+    // דילוג על הפוסט הראשי (מקורי index=0) - שנמצא עכשיו בסוף המערך ההפוך של עמוד 1
+    if (page === 1 || (page === pageCount && pageCount === 1)) {
+      // בעמוד 1 (או באשכול חד-עמודי) הפוסט הראשי הוא האחרון אחרי ה-reverse
+      posts = posts.filter((p, i) => i < posts.length - 1 || page !== 1);
+      if (page === 1 && posts.length === 0) {
+        return call.id_list_message([
+          { type: 'text', data: 'אין הודעות חדשות מעבר לפוסט הראשי בנושא זה', removeInvalidChars: true }
+        ], { prependToNextAction: true });
+      }
+    }
+  }
+
   while (idx >= 0 && idx < posts.length) {
     const messages = [
       ...buildPostMessages(posts[idx], idx, posts.length),
       topicNavHintMessage()
     ];
 
-    // empty_val='' (ולא '9'): שתיקה חוזרת על ההודעה הנוכחית ולא מקדמת
-    // אוטומטית להודעה הבאה - כדי שדבר לא "יזוז מעצמו" בלי הקשה (ר' תלונת
-    // המשתמש "עובר בלי קשר למה שלחצתי או לא לחצתי").
     const key = await call.read(messages, 'tap', { ...MENU_READ_OPTS, max_digits: 2, allow_empty: true, empty_val: '' });
 
-    if (key === '') { continue; } // שתיקה - חוזר על ההודעה הנוכחית
+    if (key === '') { continue; }
 
     if (key === '9') {
       if (idx + 1 < posts.length) { idx++; continue; }
-      if (page < pageCount) return topicFlow(call, tid, slugParam, page + 1, 0);
+      // מעבר לעמוד הבא/הקודם (בסדר הפוך: עמוד "הבא" הוא עמוד קודם מבחינת NodeBB)
+      if (shouldReverse) {
+        if (page > 1) return topicFlow(call, tid, slugParam, page - 1, 0, true);
+      } else {
+        if (page < pageCount) return topicFlow(call, tid, slugParam, page + 1, 0, false);
+      }
       // סוף האשכול - מסך ניווט ייעודי עם מעבר נוח לנושא הבא/הקודם ברשימה.
       for (;;) {
         const endKey = await call.read([
@@ -1792,35 +1966,34 @@ async function topicFlow(call, tid, slugParam, page, startIdx) {
         if (endKey === '7') throw new PrevTopic();
         if (endKey === '0') throw new GoBack();
         if (endKey === '*') throw new GoToMainMenu();
-        // הקשה אחרת - חוזר על מסך הסיום.
       }
     }
     if (key === '7') {
       if (idx > 0) { idx--; continue; }
-      if (page > 1) return topicFlow(call, tid, slugParam, page - 1, 0);
-      continue; // כבר בהודעה הראשונה בעמוד הראשון
+      if (shouldReverse) {
+        if (page < pageCount) return topicFlow(call, tid, slugParam, page + 1, 0, true);
+      } else {
+        if (page > 1) return topicFlow(call, tid, slugParam, page - 1, 0, false);
+      }
+      continue;
     }
-    // מקש 8: סיכום הנושא כולו בבינה מלאכותית (ר' aiSummaryFlow ותיעוד בחירת
-    // המקש שם). נבדק *לפני* דילוג הספרות למטה, כדי ש-8 תמיד תפעיל סיכום
-    // ולא תדלג להודעה מספר 8. לאחר הסיכום נשארים באותה הודעה נוכחית (continue).
     if (key === '8') {
       await aiSummaryFlow(call, tid, slugParam, data);
       continue;
     }
-    // מקש 0 = חזרה רמה אחת אחורה (לרשימה שממנה נכנסנו לנושא) ולא קפיצה
-    // לקטגוריות/לתפריט הראשי - כך "נושא מעניין" לא זורק אותך החוצה.
     if (key === '0') throw new GoBack();
     if (key === '*') throw new GoToMainMenu();
 
-    // ניווט לפי ספרות: הקשה של מספר עובר ישירות להודעה המבוקשת באשכול הנוכחי
     const target = parseInt(key, 10);
     if (!isNaN(target) && target >= 1 && target <= posts.length) {
       idx = target - 1;
       continue;
     }
-    // תיקון ניווט (5ה): הקשה לא מזוהה חוזרת על ההודעה הנוכחית (re-prompt).
     continue;
   }
+
+  // אם הגענו לכאן - סוף טבעי של ההודעות, עוברים לנושא הבא
+  throw new NextTopic();
 }
 
 /* ---------- עזרה ---------- */
@@ -1838,6 +2011,418 @@ async function helpFlow(call) {
     { type: 'text', data: 'בשלוחת ההתראות, הקישו 1 על התראה כדי להיכנס לנושא שעליו היא', removeInvalidChars: true },
     { type: 'text', data: 'לצ\'אטים אישיים בתפריט הראשי הקישו 6 - עיון ומענה בהקלטה מתומללת או בהקלדת טקסט', removeInvalidChars: true }
   ], { prependToNextAction: true });
+}
+
+
+/* ---------- שלוחה 8: מערכת משתמשים מלאה ----------
+ * כוללת: חיפוש משתמשים, רשימות מוכנות (מוניטין/מחוברים/פרסום/חדשים),
+ * צפייה בפרופיל, ושמיעת פעילות (פוסטים/נושאים/קבוצות/עוקבים). */
+
+/** תפריט ראשי של מערכת המשתמשים. */
+async function usersMainFlow(call) {
+  for (;;) {
+    const choice = await call.read([
+      { type: 'text', data: 'תפריט משתמשים', removeInvalidChars: true },
+      { type: 'text', data: 'לחיפוש משתמש הקישו 1', removeInvalidChars: true },
+      { type: 'text', data: 'למשתמשים בעלי המוניטין הגבוה ביותר הקישו 2', removeInvalidChars: true },
+      { type: 'text', data: 'למשתמשים מחוברים כרגע הקישו 3', removeInvalidChars: true },
+      { type: 'text', data: 'למשתמשים שמפרסמים הכי הרבה הקישו 4', removeInvalidChars: true },
+      { type: 'text', data: 'למשתמשים שהצטרפו לאחרונה הקישו 5', removeInvalidChars: true },
+      { type: 'text', data: 'לחזרה לתפריט הראשי הקישו כוכבית', removeInvalidChars: true }
+    ], 'tap', { ...MENU_READ_OPTS, max_digits: 1 });
+
+    try {
+      switch (choice) {
+        case '1': await userSearchFlow(call); break;
+        case '2': await userListFlow(call, 'sort-reputation', 'בעלי המוניטין הגבוה ביותר'); break;
+        case '3': await userListFlow(call, 'online', 'מחוברים כרגע'); break;
+        case '4': await userListFlow(call, 'sort-posts', 'שמפרסמים הכי הרבה'); break;
+        case '5': await userListFlow(call, 'sort-joindate', 'שהצטרפו לאחרונה'); break;
+        case '0': throw new GoBack();
+        case '*': throw new GoToMainMenu();
+        default: break;
+      }
+    } catch (err) {
+      if (err instanceof GoBack) continue;
+      throw err;
+    }
+  }
+}
+
+/** חיפוש משתמשים באמצעות זיהוי דיבור (הקלטה+תמלול). */
+async function userSearchFlow(call) {
+  // שימוש במנגנון ההקלטה+תמלול הקיים לחיפוש
+  try {
+    await ensureRecordingFolder();
+  } catch (err) {
+    console.error('[userSearchFlow] שגיאה בוידוא תיקיית הקלטות', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'שירות החיפוש הקולי אינו זמין כרגע, אנא נסו שוב מאוחר יותר', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const recordResult = await call.read([
+    { type: 'text', data: 'חיפוש משתמשים', removeInvalidChars: true },
+    { type: 'text', data: 'אנא אמרו את שם המשתמש שתרצו לחפש לאחר הצליל, ובסיום הקישו סולמית', removeInvalidChars: true }
+  ], 'record', {
+    path: VOICE_SEARCH_RECORD_PATH,
+    no_confirm_menu: true,
+    min_length: 1,
+    max_length: 10
+  });
+
+  let queryText;
+  try {
+    if (!recordResult || typeof recordResult !== 'string') {
+      throw new Error(`call.read('record') לא החזיר נתיב קובץ תקין`);
+    }
+    const normalizedRelativePath = recordResult.replace(/\/{2,}/g, '/').replace(/^\/+/, '');
+    const recordingPath = `ivr2:/${normalizedRelativePath}`;
+    const wavBuffer = await downloadRecording(recordingPath);
+    queryText = await transcribeRecording(wavBuffer);
+  } catch (err) {
+    console.error('[userSearchFlow] שגיאת תמלול', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן היה לתמלל את ההקלטה כרגע, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  if (!queryText) {
+    return call.id_list_message([
+      { type: 'text', data: 'לא זוהה דיבור בהקלטה, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  let data;
+  try {
+    data = await fetchUserSearch(queryText);
+  } catch (err) {
+    console.error('[userSearchFlow] שגיאת חיפוש', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'החיפוש נכשל כרגע, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const users = data?.users || [];
+  if (users.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: `לא נמצאו משתמשים עבור: ${sanitizeForSpeech(queryText)}`, removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  await call.id_list_message([
+    { type: 'text', data: `נמצאו ${users.length} משתמשים עבור: ${sanitizeForSpeech(queryText)}`, removeInvalidChars: true }
+  ], { prependToNextAction: true });
+
+  await browseUserList(call, users);
+}
+
+/** רשימת משתמשים לפי קטגוריה. */
+async function userListFlow(call, section, label) {
+  let data;
+  try {
+    data = await fetchUserList(section, 1);
+  } catch (err) {
+    console.error('[userListFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את רשימת המשתמשים, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const users = data?.users || [];
+  if (users.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: 'לא נמצאו משתמשים ברשימה זו', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  await call.id_list_message([
+    { type: 'text', data: `משתמשים ${label}`, removeInvalidChars: true }
+  ], { prependToNextAction: true });
+
+  await browseUserList(call, users);
+}
+
+/** ניווט ברשימת משתמשים - מאפשר בחירת משתמש לצפייה בפרופיל. */
+async function browseUserList(call, users) {
+  let i = 0;
+  while (i < users.length) {
+    const user = users[i];
+    const messages = [
+      ...buildUserListItemMessages(user, i, users.length),
+      { type: 'text', data: 'לפרופיל המשתמש הקישו 1', removeInvalidChars: true },
+      navHintMessage()
+    ];
+
+    const key = await call.read(messages, 'tap', { ...MENU_READ_OPTS, max_digits: 1, allow_empty: true, empty_val: '' });
+
+    if (key === '1') {
+      const userslug = user.userslug || user.username;
+      if (userslug) {
+        try {
+          await userProfileFlow(call, userslug);
+        } catch (err) {
+          if (!(err instanceof GoBack)) throw err;
+        }
+      }
+      continue;
+    }
+    if (key === '9') { i++; continue; }
+    if (key === '7') { i = Math.max(0, i - 1); continue; }
+    if (key === '0') throw new GoBack();
+    if (key === '*') throw new GoToMainMenu();
+    continue;
+  }
+
+  // סוף הרשימה
+  for (;;) {
+    const endKey = await call.read([
+      { type: 'text', data: 'הגעתם לסוף רשימת המשתמשים', removeInvalidChars: true },
+      { type: 'text', data: 'לחזרה להתחלת הרשימה הקישו 7, לחזרה הקישו 0, לתפריט הראשי הקישו כוכבית', removeInvalidChars: true }
+    ], 'tap', { ...MENU_READ_OPTS, max_digits: 1, allow_empty: true, empty_val: '' });
+    if (endKey === '7') return browseUserList(call, users);
+    if (endKey === '0') throw new GoBack();
+    if (endKey === '*') throw new GoToMainMenu();
+  }
+}
+
+/** תפריט פרופיל משתמש - מציג פרטים ואפשרויות לשמיעת פעילות. */
+async function userProfileFlow(call, userslug) {
+  let userData;
+  try {
+    userData = await fetchUserProfile(userslug);
+  } catch (err) {
+    console.error('[userProfileFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את פרופיל המשתמש, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  // הקראת פרטי הפרופיל
+  const profileMessages = buildUserProfileMessages(userData);
+  await call.id_list_message(profileMessages, { prependToNextAction: true });
+
+  for (;;) {
+    const choice = await call.read([
+      { type: 'text', data: 'תפריט פרופיל', removeInvalidChars: true },
+      { type: 'text', data: 'לשמיעת הפוסטים של המשתמש הקישו 1', removeInvalidChars: true },
+      { type: 'text', data: 'לשמיעת הנושאים שפתח המשתמש הקישו 2', removeInvalidChars: true },
+      { type: 'text', data: 'לשמיעת הקבוצות שבהן הוא חבר הקישו 3', removeInvalidChars: true },
+      { type: 'text', data: 'לשמיעת העוקבים שלו הקישו 4', removeInvalidChars: true },
+      { type: 'text', data: 'לשמיעת המשתמשים שאחריהם הוא עוקב הקישו 5', removeInvalidChars: true },
+      { type: 'text', data: 'לשמיעת פרטי הפרופיל שוב הקישו 6', removeInvalidChars: true },
+      { type: 'text', data: 'לחזרה הקישו 0, לתפריט הראשי הקישו כוכבית', removeInvalidChars: true }
+    ], 'tap', { ...MENU_READ_OPTS, max_digits: 1 });
+
+    try {
+      switch (choice) {
+        case '1': await userPostsFlow(call, userslug); break;
+        case '2': await userTopicsFlow(call, userslug); break;
+        case '3': await userGroupsFlow(call, userslug); break;
+        case '4': await userFollowersFlow(call, userslug); break;
+        case '5': await userFollowingFlow(call, userslug); break;
+        case '6':
+          await call.id_list_message(buildUserProfileMessages(userData), { prependToNextAction: true });
+          break;
+        case '0': throw new GoBack();
+        case '*': throw new GoToMainMenu();
+        default: break;
+      }
+    } catch (err) {
+      if (err instanceof GoBack) continue;
+      throw err;
+    }
+  }
+}
+
+/** שמיעת הפוסטים של משתמש. */
+async function userPostsFlow(call, userslug, page) {
+  page = page || 1;
+  let data;
+  try {
+    data = await fetchUserPosts(userslug, page);
+  } catch (err) {
+    console.error('[userPostsFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את הפוסטים של המשתמש, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const posts = data?.posts || [];
+  if (posts.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: 'לא נמצאו פוסטים למשתמש זה', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const pageCount = data?.pagination?.pageCount || 1;
+
+  let i = 0;
+  while (i < posts.length) {
+    const post = posts[i];
+    const topicTitle = post.topic?.title || '';
+    const messages = [
+      ...buildPostMessages(post, i, posts.length),
+      ...(topicTitle ? [{ type: 'text', data: `בנושא: ${sanitizeForSpeech(topicTitle)}`, removeInvalidChars: true }] : []),
+      { type: 'text', data: 'לכניסה לנושא הקישו 1', removeInvalidChars: true },
+      navHintMessage()
+    ];
+
+    const key = await call.read(messages, 'tap', { ...MENU_READ_OPTS, max_digits: 1, allow_empty: true, empty_val: '' });
+
+    if (key === '1' && post.topic?.tid) {
+      try {
+        await topicFlow(call, post.topic.tid, post.topic.slug || '', 1, 0);
+      } catch (err) {
+        if (!(err instanceof GoBack) && !(err instanceof NextTopic) && !(err instanceof PrevTopic)) throw err;
+      }
+      continue;
+    }
+    if (key === '9') { i++; continue; }
+    if (key === '7') { i = Math.max(0, i - 1); continue; }
+    if (key === '0') throw new GoBack();
+    if (key === '*') throw new GoToMainMenu();
+    continue;
+  }
+
+  for (;;) {
+    const endKey = await call.read([
+      { type: 'text', data: 'הגעתם לסוף רשימת הפוסטים', removeInvalidChars: true },
+      { type: 'text', data: page < pageCount ? 'לעמוד הבא הקישו 9' : '', removeInvalidChars: true },
+      { type: 'text', data: page > 1 ? 'לעמוד הקודם הקישו 7' : '', removeInvalidChars: true },
+      { type: 'text', data: 'לחזרה הקישו 0, לתפריט הראשי הקישו כוכבית', removeInvalidChars: true }
+    ], 'tap', { ...MENU_READ_OPTS, max_digits: 1, allow_empty: true, empty_val: '' });
+    if (endKey === '9' && page < pageCount) return userPostsFlow(call, userslug, page + 1);
+    if (endKey === '7' && page > 1) return userPostsFlow(call, userslug, page - 1);
+    if (endKey === '0') throw new GoBack();
+    if (endKey === '*') throw new GoToMainMenu();
+  }
+}
+
+/** שמיעת הנושאים שפתח משתמש. */
+async function userTopicsFlow(call, userslug, page) {
+  page = page || 1;
+  let data;
+  try {
+    data = await fetchUserTopics(userslug, page);
+  } catch (err) {
+    console.error('[userTopicsFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את הנושאים של המשתמש, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const topics = data?.topics || [];
+  if (topics.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: 'לא נמצאו נושאים למשתמש זה', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const pageCount = data?.pagination?.pageCount || 1;
+
+  await browseTopicList(call, topics, {
+    onOpen: (t) => topicFlow(call, t.tid, t.slug || '', 1, 0),
+    onNextPage: page < pageCount ? () => userTopicsFlow(call, userslug, page + 1) : null,
+    onPrevPage: page > 1 ? () => userTopicsFlow(call, userslug, page - 1) : null,
+    context: `usertopics:${userslug}:${page}`,
+    itemLabel: 'נושא'
+  });
+}
+
+/** שמיעת הקבוצות של משתמש. */
+async function userGroupsFlow(call, userslug) {
+  let data;
+  try {
+    data = await fetchUserGroups(userslug);
+  } catch (err) {
+    console.error('[userGroupsFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את הקבוצות של המשתמש, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const groups = data?.groups || [];
+  if (groups.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: 'המשתמש אינו חבר בקבוצות', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  let i = 0;
+  while (i < groups.length) {
+    const group = groups[i];
+    const key = await call.read([
+      { type: 'text', data: `קבוצה ${i + 1} מתוך ${groups.length}`, removeInvalidChars: true },
+      { type: 'text', data: sanitizeForSpeech(group.name || group.displayName || 'ללא שם'), removeInvalidChars: true },
+      ...(group.description ? [{ type: 'text', data: sanitizeForSpeech(group.description), removeInvalidChars: true }] : []),
+      { type: 'text', data: `${group.memberCount || 0} חברים`, removeInvalidChars: true },
+      navHintMessage()
+    ], 'tap', { ...MENU_READ_OPTS, max_digits: 1, allow_empty: true, empty_val: '' });
+
+    if (key === '9') { i++; continue; }
+    if (key === '7') { i = Math.max(0, i - 1); continue; }
+    if (key === '0') throw new GoBack();
+    if (key === '*') throw new GoToMainMenu();
+    continue;
+  }
+
+  await call.id_list_message([
+    { type: 'text', data: 'הגעתם לסוף רשימת הקבוצות', removeInvalidChars: true }
+  ], { prependToNextAction: true });
+  throw new GoBack();
+}
+
+/** שמיעת העוקבים של משתמש. */
+async function userFollowersFlow(call, userslug) {
+  let data;
+  try {
+    data = await fetchUserFollowers(userslug);
+  } catch (err) {
+    console.error('[userFollowersFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את העוקבים, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const users = data?.users || [];
+  if (users.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: 'למשתמש זה אין עוקבים', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  await call.id_list_message([
+    { type: 'text', data: `עוקבים: ${users.length}`, removeInvalidChars: true }
+  ], { prependToNextAction: true });
+
+  await browseUserList(call, users);
+}
+
+/** שמיעת המשתמשים שאחריהם המשתמש עוקב. */
+async function userFollowingFlow(call, userslug) {
+  let data;
+  try {
+    data = await fetchUserFollowing(userslug);
+  } catch (err) {
+    console.error('[userFollowingFlow] שגיאת שליפה', err.message);
+    return call.id_list_message([
+      { type: 'text', data: 'לא ניתן לטעון כרגע את רשימת הנעקבים, אנא נסו שוב', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  const users = data?.users || [];
+  if (users.length === 0) {
+    return call.id_list_message([
+      { type: 'text', data: 'המשתמש לא עוקב אחרי אף משתמש', removeInvalidChars: true }
+    ], { prependToNextAction: true });
+  }
+
+  await call.id_list_message([
+    { type: 'text', data: `עוקב אחרי: ${users.length} משתמשים`, removeInvalidChars: true }
+  ], { prependToNextAction: true });
+
+  await browseUserList(call, users);
 }
 
 /* ---------- תפריט ראשי - נקודת הכניסה היחידה, לולאה פנימית שלא יוצאת לשלוחות אחרות ---------- */
@@ -1869,6 +2454,7 @@ router.get('/', async (call) => {
         { type: 'text', data: 'להתראות אישיות הקישו 5', removeInvalidChars: true },
         { type: 'text', data: 'לצ\'אטים אישיים הקישו 6', removeInvalidChars: true },
         { type: 'text', data: 'לעזרה הקישו 7', removeInvalidChars: true },
+        { type: 'text', data: 'למשתמשים הקישו 8', removeInvalidChars: true },
         { type: 'text', data: 'להגדרות אישיות הקישו 9', removeInvalidChars: true }
       ], 'tap', { ...MENU_READ_OPTS, max_digits: 1 });
 
@@ -1882,6 +2468,7 @@ router.get('/', async (call) => {
         case '5': await notificationsFlow(call); break;
         case '6': await chatsFlow(call); break;
         case '7': await helpFlow(call); break;
+        case '8': await usersMainFlow(call); break;
         case '9': await settingsFlow(call); break;
         // תיקון: הקשה 0 בתפריט הראשי חוזרת (מפורשות) לתפריט הראשי עצמו -
         // עקבי עם המשמעות של מקש 0 בכל תת-תפריט אחר במערכת (ר' GoToMainMenu
